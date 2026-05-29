@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Enterprise RIS & Interoperability Suite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        .bg-mesh {
+            background-color: #020617;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.1) 0px, transparent 50%);
+        }
+
+        /* Responsive Mobile Utility Overrides */
+        @media (max-width: 1023px) {
+            .mobile-tab-content { display: none; }
+            .mobile-tab-content.active { display: block; }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col pb-16 lg:pb-0">
+
+    <div id="authScreen" class="fixed inset-0 z-[100] flex items-center justify-center bg-mesh px-4">
+        <div class="w-full max-w-md bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+            <div class="text-center space-y-2">
+                <div class="inline-flex w-12 h-12 bg-gradient-to-tr from-indigo-600 to-violet-500 rounded-xl items-center justify-center text-white text-xl shadow-lg shadow-indigo-500/20 mb-2">
+                    🔒
+                </div>
+                <h2 class="text-xl font-bold text-white tracking-tight">MedCore Terminal Access</h2>
+                <p class="text-xs text-slate-400">Please authenticate using your administrative terminal keys.</p>
+            </div>
+
+            <div id="authError" class="hidden bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs p-3.5 rounded-xl font-medium flex items-center space-x-2">
+                <span>⚠️</span> <span>Invalid administrative identifier or security token.</span>
+            </div>
+
+            <form onsubmit="handleAuthentication(event)" class="space-y-4">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Authentication ID</label>
+                    <input id="authUsername" type="text" placeholder="Enter username..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors placeholder:text-slate-600">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Security Password</label>
+                    <input id="authPassword" type="password" placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors placeholder:text-slate-600">
+                </div>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-xs font-semibold py-3.5 rounded-xl transition-all shadow-lg shadow-indigo-600/10 tracking-wide font-medium">
+                    Authorize Terminal Session
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div id="mainWorkspace" class="hidden flex-col min-h-screen">
+        
+        <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur sticky top-0 z-50 px-4 sm:px-6 py-4 shadow-xl">
+            <div class="max-w-7xl mx-auto flex flex-row justify-between items-center gap-4">
+                <div class="flex items-center space-x-3 sm:space-x-4">
+                    <div class="w-10 h-10 sm:w-11 sm:h-11 bg-gradient-to-tr from-indigo-600 to-violet-500 rounded-xl flex items-center justify-center text-white text-lg sm:text-xl shadow-lg shadow-indigo-500/20 shrink-0">
+                        🏥
+                    </div>
+                    <div>
+                        <h1 class="text-sm sm:text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                            MedCore RIS <span class="bg-indigo-500/10 text-indigo-400 text-[9px] sm:text-[10px] font-mono px-1.5 py-0.5 rounded border border-indigo-500/20">v2.6</span>
+                        </h1>
+                        <p class="text-[10px] sm:text-xs text-slate-400 font-medium line-clamp-1">GHIMS Registry & DICOM Controller</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 sm:gap-4 shrink-0">
+                    <div class="hidden md:block mono text-[11px] bg-slate-950 px-4 py-2 rounded-lg border border-slate-800 text-slate-400">
+                        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Identity Verified: <b class="text-slate-200" id="userBadge"></b></span>
+                    </div>
+                    <button onclick="terminateSession()" class="text-[11px] sm:text-xs text-slate-400 hover:text-rose-400 font-medium border border-slate-800 bg-slate-900 hover:border-rose-500/20 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg transition-all">
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto p-4 md:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 w-full">
+            
+            <div class="space-y-6 lg:col-span-2">
+                
+                <section id="modSync" class="mobile-tab-content active bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden transition-all hover:border-slate-700/60">
+                    <div class="p-4 sm:p-5 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950/20 flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-7 h-7 bg-indigo-500/10 rounded-lg flex items-center justify-center text-indigo-400 text-sm font-bold font-mono">01</div>
+                            <div>
+                                <h2 class="text-sm font-bold text-white tracking-tight">GHIMS Registry Referral Synchronization</h2>
+                                <p class="text-[11px] text-slate-400 hidden sm:block">Pulls and caches demographic details from the centralized data pipeline</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-4 sm:p-5 space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Patient Folder Registry Target</label>
+                                <select id="folderSelect" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors cursor-pointer">
+                                    <option value="GHS-ACC-2026-0042">GHS-ACC-2026-0042 (Kwame Mensah — Osu)</option>
+                                    <option value="GHS-ACC-2024-8891">GHS-ACC-2024-8891 (Abena Osei — Kumasi)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Target Radiology Scan Type</label>
+                                <select id="procedureSelect" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors cursor-pointer">
+                                    <option value="CT_ABDOMEN">CT Abdomen with Contrast</option>
+                                    <option value="MRI_BRAIN">MRI Brain (High Resolution)</option>
+                                    <option value="ULTRASOUND_PELVIC">Pelvic Ultrasound Scan</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button onclick="simulateGhimsFetch()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-xs font-semibold py-3 rounded-xl transition-all shadow-lg shadow-indigo-600/10 tracking-wide font-medium">
+                            Synchronize Core Records From GHIMS
+                        </button>
+                    </div>
+                </section>
+
+                <section id="modBilling" class="mobile-tab-content active bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden transition-all hover:border-slate-700/60">
+                    <div class="p-4 sm:p-5 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950/10 flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-7 h-7 bg-emerald-500/10 rounded-lg flex items-center justify-center text-emerald-400 text-sm font-bold font-mono">02</div>
+                            <div>
+                                <h2 class="text-sm font-bold text-white tracking-tight">Diagnostic Cost-Center Billing Terminal</h2>
+                                <p class="text-[11px] text-slate-400 hidden sm:block">Local payment counter overrides hardware safety interlocks</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-4 sm:p-5 space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Active Order Token Identifier (UUID)</label>
+                                <input id="billingOrderId" type="text" placeholder="Awaiting synchronization key..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs mono text-slate-400 focus:outline-none select-all" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Settlement Account Channel</label>
+                                <select id="paymentType" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer">
+                                    <option value="MOMO">Mobile Money Clearing (MoMo)</option>
+                                    <option value="CASH">Cash Vault Collection</option>
+                                    <option value="INSURANCE">National Health Insurance (NHIS)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button onclick="simulatePaymentProcess()" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-semibold py-3 rounded-xl transition-all shadow-lg shadow-emerald-600/10 tracking-wide font-medium">
+                            Commit Payment & Release Billing Lockout
+                        </button>
+                    </div>
+                </section>
+
+                <section id="modPacs" class="mobile-tab-content active bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden transition-all hover:border-slate-700/60">
+                    <div class="p-4 sm:p-5 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/10 flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-7 h-7 bg-amber-500/10 rounded-lg flex items-center justify-center text-amber-400 text-sm font-bold font-mono">03</div>
+                            <div>
+                                <h2 class="text-sm font-bold text-white tracking-tight">PACS Modality Hardware Authorization Interlock</h2>
+                                <p class="text-[11px] text-slate-400 hidden sm:block">Simulates real CT/MRI equipment query engines enforcing database rules</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-4 sm:p-5">
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <input id="scanOrderId" type="text" placeholder="Awaiting reference key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs mono text-slate-400 focus:outline-none select-all" readonly>
+                            <button onclick="simulateModalityVerification()" class="bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white text-xs font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-amber-600/10 tracking-wide shrink-0 font-medium">
+                                Verify Scan Routine
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div id="modLogs" class="mobile-tab-content active space-y-6 flex flex-col justify-stretch">
+                
+                <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col h-[280px] lg:h-[340px] overflow-hidden">
+                    <div class="p-4 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+                            <h2 class="text-xs font-bold text-white uppercase tracking-wider font-mono">Live Operations Console</h2>
+                        </div>
+                        <button onclick="clearLogs()" class="text-[10px] font-mono text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-wider">Flush</button>
+                    </div>
+                    <div id="terminalConsole" class="flex-1 p-4 bg-slate-950 font-mono text-[11px] overflow-y-auto space-y-2 text-slate-300 select-text">
+                        <p class="text-slate-500">// Terminal active under authenticated user space.</p>
+                    </div>
+                </section>
+
+                <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col h-[280px] lg:h-[295px] overflow-hidden">
+                    <div class="p-4 border-b border-slate-800 bg-slate-950">
+                        <h2 class="text-xs font-bold text-indigo-400 uppercase tracking-wider font-mono">Core Database RAM State</h2>
+                    </div>
+                    <div class="flex-1 p-4 bg-slate-950 overflow-auto">
+                        <pre id="databaseViewer" class="text-emerald-400 font-mono text-[10px] leading-relaxed syntax-highlight">{}</pre>
+                    </div>
+                </section>
+            </div>
+        </main>
+
+        <nav class="lg:hidden fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-800 grid grid-cols-3 h-16 z-50 shadow-2xl">
+            <button onclick="switchMobileTab('sync')" id="navBtn-sync" class="flex flex-col items-center justify-center text-indigo-400 border-t-2 border-indigo-500 bg-slate-950/40">
+                <span class="text-lg">📥</span>
+                <span class="text-[10px] font-medium tracking-tight mt-0.5">01 Sync</span>
+            </button>
+            <button onclick="switchMobileTab('billing')" id="navBtn-billing" class="flex flex-col items-center justify-center text-slate-500 border-t-2 border-transparent">
+                <span class="text-lg">💵</span>
+                <span class="text-[10px] font-medium tracking-tight mt-0.5">02 Billing</span>
+            </button>
+            <button onclick="switchMobileTab('logs')" id="navBtn-logs" class="flex flex-col items-center justify-center text-slate-500 border-t-2 border-transparent">
+                <span class="text-lg">⚙️</span>
+                <span class="text-[10px] font-medium tracking-tight mt-0.5">03 Data</span>
+            </button>
+        </nav>
+    </div>
+
+    <script>
+        const SECURITY_CREDENTIALS = { uid: "keli", pass: "12345" };
+
+        const StandaloneDatabase = {
+            patients: [],
+            diagnosticOrders: []
+        };
+
+        const externalGhimsHubRegistry = {
+            "GHS-ACC-2026-0042": { name: "Kwame Mensah", dob: "1985-11-12", gender: "Male" },
+            "GHS-ACC-2024-8891": { name: "Abena Osei", dob: "1991-04-23", gender: "Female" }
+        };
+
+        const consoleNode = document.getElementById('terminalConsole');
+        const dbViewerNode = document.getElementById('databaseViewer');
+
+        // SECURITY ROUTING CONTROL
+        function handleAuthentication(event) {
+            event.preventDefault();
+            const inputUid = document.getElementById('authUsername').value.trim();
+            const inputPass = document.getElementById('authPassword').value;
+            const errorBanner = document.getElementById('authError');
+
+            if (inputUid === SECURITY_CREDENTIALS.uid && inputPass === SECURITY_CREDENTIALS.pass) {
+                errorBanner.classList.add('hidden');
+                document.getElementById('authScreen').classList.add('hidden');
+                document.getElementById('mainWorkspace').classList.remove('hidden');
+                document.getElementById('mainWorkspace').classList.add('flex');
+                document.getElementById('userBadge').innerText = inputUid.toUpperCase();
+                
+                // Initialize layout alignment depending on what device boots the code
+                refreshResponsiveLayout();
+                logEvent(`[SESSION INITIALIZED] Administrative workspace unlocked by: ${inputUid.toUpperCase()}`, 'success');
+            } else {
+                errorBanner.classList.remove('hidden');
+                document.getElementById('authPassword').value = '';
+            }
+        }
+
+        function terminateSession() {
+            document.getElementById('mainWorkspace').classList.remove('flex');
+            document.getElementById('mainWorkspace').classList.add('hidden');
+            document.getElementById('authScreen').classList.remove('hidden');
+            document.getElementById('authUsername').value = '';
+            document.getElementById('authPassword').value = '';
+            clearLogs();
+        }
+
+        // ADAPTIVE RESPONSIVE TABBING SYSTEM
+        function switchMobileTab(targetTab) {
+            if (window.innerWidth >= 1024) return; // Keep standard grid matrix display parameters active on Desktop screens
+
+            const tabs = {
+                sync: { sections: ['modSync'], btn: 'navBtn-sync' },
+                billing: { sections: ['modBilling', 'modPacs'], btn: 'navBtn-billing' },
+                logs: { sections: ['modLogs'], btn: 'navBtn-logs' }
+            };
+
+            // Hide all structural blocks on smaller display configurations
+            document.querySelectorAll('.mobile-tab-content').forEach(el => el.classList.remove('active'));
+            
+            // Clear prior navigation styling rules 
+            ['navBtn-sync', 'navBtn-billing', 'navBtn-logs'].forEach(id => {
+                const btn = document.getElementById(id);
+                btn.className = "flex flex-col items-center justify-center text-slate-500 border-t-2 border-transparent";
+            });
+
+            // Activate specific panel content arrays 
+            tabs[targetTab].sections.forEach(id => document.getElementById(id).classList.add('active'));
+            document.getElementById(tabs[targetTab].btn).className = "flex flex-col items-center justify-center text-indigo-400 border-t-2 border-indigo-500 bg-slate-950/40";
+        }
+
+        function refreshResponsiveLayout() {
+            if (window.innerWidth >= 1024) {
+                // Ensure desktop screen configurations reveal everything simultaneously without structural blocks
+                document.querySelectorAll('.mobile-tab-content').forEach(el => el.classList.add('active'));
+            } else {
+                // Default mobile optimization back onto Stage 1 workflow panels
+                switchMobileTab('sync');
+            }
+        }
+
+        // Adjust presentation containers dynamically if a user scales or rotates screen configurations
+        window.addEventListener('resize', refreshResponsiveLayout);
+
+        // SYSTEM PIPELINE DRIVERS
+        function logEvent(msg, type='info') {
+            const time = new Date().toLocaleTimeString();
+            let color = 'text-sky-400';
+            if (type === 'success') color = 'text-emerald-400 font-medium';
+            if (type === 'error') color = 'text-rose-400 font-semibold';
+            
+            consoleNode.innerHTML += `<p><span class="text-slate-600">[${time}]</span> <span class="${color}">${msg}</span></p>`;
+            consoleNode.scrollTop = consoleNode.scrollHeight;
+            renderDatabaseMatrix();
+        }
+
+        function clearLogs() { consoleNode.innerHTML = '<p class="text-slate-500">// Session logs flushed.</p>'; }
+        function renderDatabaseMatrix() { dbViewerNode.innerText = JSON.stringify(StandaloneDatabase, null, 2); }
+        function createSecureUuid() { return 'tx_' + Math.random().toString(36).substr(2, 9); }
+
+        function simulateGhimsFetch() {
+            const folderNo = document.getElementById('folderSelect').value;
+            const procType = document.getElementById('procedureSelect').value;
+            logEvent(`[MIDDLEWARE] Sourcing referral records from central cloud data pipelines for tracking pointer: ${folderNo}...`);
+            
+            const registryProfile = externalGhimsHubRegistry[folderNo];
+            let patient = StandaloneDatabase.patients.find(p => p.ghims_folder_number === folderNo);
+            if (!patient) {
+                patient = {
+                    patient_id: 'pat_' + Math.random().toString(36).substr(2, 5),
+                    ghims_folder_number: folderNo,
+                    full_name: registryProfile.name,
+                    date_of_birth: registryProfile.dob,
+                    gender: registryProfile.gender
+                };
+                StandaloneDatabase.patients.push(patient);
+            }
+
+            const newOrder = {
+                order_id: createSecureUuid(),
+                patient_id: patient.patient_id,
+                procedure_type: procType,
+                billing_status: 'UNPAID', 
+                workflow_state: 'ORDERED'
+            };
+            StandaloneDatabase.diagnosticOrders.push(newOrder);
+
+            document.getElementById('billingOrderId').value = newOrder.order_id;
+            document.getElementById('scanOrderId').value = newOrder.order_id;
+            logEvent(`[SUCCESS] Record written to local cache array engine. Generated Unpaid Order Token ID: ${newOrder.order_id}`, 'success');
+        }
+
+        function simulatePaymentProcess() {
+            const targetOrderId = document.getElementById('billingOrderId').value.trim();
+            const payMethod = document.getElementById('paymentType').value;
+
+            if (!targetOrderId) return logEvent(`[REJECTED] Invalidation error: Select and sync patient metrics first.`, 'error');
+            const order = StandaloneDatabase.diagnosticOrders.find(o => o.order_id === targetOrderId);
+
+            order.billing_status = payMethod === 'INSURANCE' ? 'INSURANCE_AUTHORIZED' : 'PAID';
+            order.workflow_state = 'BILLING_CLEARED';
+            logEvent(`[FINANCE] Transaction committed via [${payMethod}]. Electronic interlock constraints updated successfully.`, 'success');
+        }
+
+        function simulateModalityVerification() {
+            const targetOrderId = document.getElementById('scanOrderId').value.trim();
+            if (!targetOrderId) return logEvent(`[REJECTED] PACS Handshake halted: Missing validation parameter string reference.`, 'error');
+
+            const order = StandaloneDatabase.diagnosticOrders.find(o => o.order_id === targetOrderId);
+            const patient = StandaloneDatabase.patients.find(p => p.patient_id === order.patient_id);
+
+            logEvent(`[PACS HARDWARE] Running automated clearing routines...`);
+
+            if (order.billing_status === 'UNPAID') {
+                logEvent(`[CRITICAL EXCEPTION] Hardware lockout triggered! Scan is UNPAID. Access Denied.`, 'error');
+                alert(`🛑 HARDWARE OPERATIONAL LOCKOUT ACTIVATED:\n\nThis procedure cannot proceed on the scanning terminal. Status flag registers as UNPAID.\n\nSend patient back to the diagnostic center billing cashier desk.`);
+                return;
+            }
+
+            order.workflow_state = 'SCAN_IN_PROGRESS';
+            logEvent(`[DICOM MWL] Verification approved. Broadcasting payload to machine matrix channels: Name: "${patient.full_name}" | Key: "${order.order_id}"`, 'success');
+        }
+
+        renderDatabaseMatrix();
+    </script>
+</body>
+</html>
